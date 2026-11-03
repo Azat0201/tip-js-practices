@@ -29,15 +29,15 @@ if (elements.datasetLabel) {
 
 function renderApp() {
   const visibleTasks = getVisibleTasks(currentTasks, currentFilter);
-    renderTaskList(elements.list, visibleTasks);
-    renderSummary(elements.summary, currentTasks, visibleTasks.length);
-    renderEmptyState(elements.empty, currentTasks.length, visibleTasks.length);
-  
-    for (const button of elements.filters.querySelectorAll("button[data-filter]")) {
-      const isActive = button.dataset.filter === currentFilter;
-      button.classList.toggle("is-active", isActive);
-      button.setAttribute("aria-pressed", String(isActive));
-    }
+  renderTaskList(elements.list, visibleTasks);
+  renderSummary(elements.summary, currentTasks, visibleTasks.length);
+  renderEmptyState(elements.empty, currentTasks.length, visibleTasks.length);
+
+  for (const button of elements.filters.querySelectorAll("button[data-filter]")) {
+    const isActive = button.dataset.filter === currentFilter;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  }
 }
 
 function handleTaskListClick(event) {
