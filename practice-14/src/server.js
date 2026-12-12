@@ -2,42 +2,58 @@ import { createApp } from './app.js';
 import { readConfig } from './config.js';
 import { createPool } from './db.js';
 import { createPostgresStore } from './store.js';
+import { createLogger } from './logger.js';
+import { createShutdown } from './lifecycle.js';
 
 let pool;
 let server;
-
-async function shutdown(signal) {
-  console.log(`\nПолучен ${signal}. Завершение работы...`);
-  if (server) {
-    await new Promise((resolve) => server.close(resolve));
-  }
-  if (pool) {
-    await pool.end();
-  }
-}
+let logger = createLogger();
 
 try {
   const config = readConfig();
+  logger = createLogger({ level: config.logLevel });
   pool = createPool(config.connectionString);
   const store = createPostgresStore(pool);
   await store.ping();
-  server = createApp({ store, enableDebugReset: config.enableDebugReset }).listen(
-    config.port,
-    '127.0.0.1',
-    () => {
-      console.log(`API ПР12: http://127.0.0.1:${config.port}/api`);
-      console.log('Хранилище: PostgreSQL. Остановка: Ctrl+C.');
-    },
-  );
+
+  const app = createApp({
+    store,
+    enableDebugReset: config.enableDebugReset,
+    logger,
+    version: config.releaseVersion,
+  });
+
+  server = app.listen(config.port, config.host, () => {
+    logger.info('server_started', {
+      host: config.host,
+      port: config.port,
+      env: config.nodeEnv,
+      version: config.releaseVersion,
+    });
+  });
+
+  const shutdown = createShutdown({ server, pool, logger });
+
   server.on('error', (error) => {
-    console.error(error.code === 'EADDRINUSE' ? `Порт ${config.port} занят.` : error.message);
+    logger.error('server_error', {
+      code: error.code ?? null,
+      message: error.code === 'EADDRINUSE' ? `Порт ${config.port} занят.` : error.message,
+    });
     process.exitCode = 1;
   });
+
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => shutdown(signal).then(() => process.exit(0)));
+    process.once(signal, () => {
+      shutdown(signal)
+        .then(() => process.exit(0))
+        .catch((err) => {
+          logger.error('shutdown_failed', { message: err.message });
+          process.exit(1);
+        });
+    });
   }
 } catch (error) {
-  console.error(`API не запущен: ${error.message}`);
+  logger.error('startup_failed', { message: error.message });
   if (pool) {
     await pool.end().catch(() => {});
   }

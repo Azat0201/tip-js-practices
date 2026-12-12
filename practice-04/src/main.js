@@ -142,7 +142,7 @@ function setFormMode(id = null) {
     elements.formHeading.textContent = "Редактирование задачи";
     elements.submitButton.textContent = "Сохранить изменения";
     elements.cancelButton.hidden = false;
-    elements.titleInput.focus();я
+    elements.titleInput.focus();
   }
 }
 

@@ -1,22 +1,31 @@
-import { notImplemented } from './errors.js';
+import { ApiError } from './errors.js';
 import { jsonBody } from './json-body.js';
 import { requireTask } from './task-resource.js';
-// Добавить импорт ApiError из errors.js и validateTaskInput из task-validation.js.
+import { validateTaskInput } from './task-validation.js';
+
 export function registerWriteRoutes(router, store) {
   router.post('/tasks', ...jsonBody, (req, res) => {
-    // TODO: categoryIds из store.listCategories(); валидация req.body;
-    // store.createTask; 201, Location: /api/tasks/<id>, { data: task }.
-    notImplemented('POST /tasks');
+    const categoryIds = new Set(store.listCategories().map(c => c.id));
+    const valid = validateTaskInput(req.body, { partial: false, categoryIds });
+    const task = store.createTask(valid);
+    res.status(201).set('Location', `/api/tasks/${task.id}`).json({ data: task });
   });
+
   router.patch('/tasks/:id', requireTask(store), ...jsonBody, (req, res) => {
-    // TODO: валидация с partial:true; store.updateTask(req.task.id, changes);
-    // Если updateTask вернул null: 404 TASK_NOT_FOUND с details.id.
-    // Иначе 200, { data: task }. Не добавлять отсутствующие поля.
-    notImplemented('PATCH /tasks/:id');
+    const categoryIds = new Set(store.listCategories().map(c => c.id));
+    const changes = validateTaskInput(req.body, { partial: true, categoryIds });
+    const updated = store.updateTask(req.task.id, changes);
+    if (!updated) {
+      throw new ApiError(404, 'TASK_NOT_FOUND', 'Задача не найдена.', { id: req.task.id });
+    }
+    res.status(200).json({ data: updated });
   });
+
   router.delete('/tasks/:id', requireTask(store), (req, res) => {
-    // TODO: store.deleteTask(req.task.id); при false: 404 TASK_NOT_FOUND.
-    // При true: 204 и end(), без JSON.
-    notImplemented('DELETE /tasks/:id');
+    const deleted = store.deleteTask(req.task.id);
+    if (!deleted) {
+      throw new ApiError(404, 'TASK_NOT_FOUND', 'Задача не найдена.', { id: req.task.id });
+    }
+    res.status(204).end();
   });
 }

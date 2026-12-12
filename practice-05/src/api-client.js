@@ -13,14 +13,14 @@ export class ApiError extends Error {
 
 export function buildUrl(baseUrl, path, query = {}) {
   if (typeof baseUrl !== "string" || !/^https?:\/\//i.test(baseUrl)) {
-    throw new Error("baseUrl должен быть абсолютным http/https адресом.");
+    throw new TypeError("baseUrl должен быть абсолютным http/https адресом.");
   }
   const parsedBase = new URL(baseUrl);
   if (parsedBase.search || parsedBase.hash) {
-    throw new Error("baseUrl не должен содержать query или hash.");
+    throw new TypeError("baseUrl не должен содержать query или hash.");
   }
   if (typeof path !== "string" || path.trim() === "") {
-    throw new Error("path должен быть непустой строкой.");
+    throw new TypeError("path должен быть непустой строкой.");
   }
 
   const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
@@ -41,12 +41,18 @@ export function buildUrl(baseUrl, path, query = {}) {
 
 export function createApiClient({ baseUrl, fetchFn = globalThis.fetch, timeoutMs = 5000 } = {}) {
   if (typeof fetchFn !== "function") {
-    throw new Error("fetchFn должен быть функцией.");
+    throw new TypeError("fetchFn должен быть функцией.");
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError("timeoutMs должен быть положительным целым числом.");
   }
   buildUrl(baseUrl, "/health");
 
   async function requestJson(path, { query, signal, timeoutMs: reqTimeoutMs } = {}) {
     const url = buildUrl(baseUrl, path, query);
+    if (reqTimeoutMs !== undefined && (!Number.isSafeInteger(reqTimeoutMs) || reqTimeoutMs <= 0)) { 
+      throw new TypeError("timeoutMs должен быть положительным целым числом."); 
+    }
     const effectiveTimeout = reqTimeoutMs ?? timeoutMs;
 
     const signals = [];

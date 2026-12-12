@@ -1,4 +1,3 @@
-import { notImplemented } from './errors.js';
 import { buildListTasksQuery, buildUpdateTaskQuery, taskColumns } from './query-builders.js';
 
 const noFilters = { completed: null, priority: null, categoryId: null, q: '' };
@@ -24,35 +23,77 @@ export function createPostgresStore(pool) {
     },
 
     async getTask(id) {
-      // TODO: параметризованный SELECT по id; вернуть строку или null.
-      // Использовать taskColumns и не подставлять id в SQL-строку.
-      return notImplemented('store.getTask');
+      const result = await pool.query(
+        `SELECT${taskColumns}\nFROM public.tasks\nWHERE id = $1`,
+        [id],
+      );
+      return result.rows[0] ?? null;
     },
 
     async createTask(value) {
-      // TODO: INSERT title, priority, category_id; completed назначает БД.
-      // Использовать $1–$3 и RETURNING taskColumns. Вернуть созданную строку.
-      return notImplemented('store.createTask');
+      const result = await pool.query(
+        `INSERT INTO public.tasks (title, priority, category_id)\nVALUES ($1, $2, $3)\nRETURNING${taskColumns}`,
+        [value.title, value.priority, value.categoryId],
+      );
+      return result.rows[0];
     },
 
     async updateTask(id, changes) {
-      // TODO: выполнить buildUpdateTaskQuery(id, changes), вернуть строку
-      // RETURNING либо null, если запись уже удалена.
-      return notImplemented('store.updateTask');
+      const query = buildUpdateTaskQuery(id, changes);
+      const result = await pool.query(query);
+      return result.rows[0] ?? null;
     },
 
     async deleteTask(id) {
-      // TODO: DELETE ... WHERE id = $1; вернуть result.rowCount === 1.
-      return notImplemented('store.deleteTask');
+      const result = await pool.query('DELETE FROM public.tasks WHERE id = $1', [id]);
+      return result.rowCount === 1;
     },
 
     async reset() {
-      // TODO: получить ОДИН client через pool.connect(). На нём выполнить
-      // BEGIN; DELETE tasks; DELETE categories; загрузить исходные категории
-      // и 12 задач из sql/02_seed.sql; синхронизировать обе sequence; COMMIT.
-      // При любой ошибке выполнить ROLLBACK и пробросить ошибку, а в finally
-      // всегда вызвать client.release(). Вернуть { reset: true, total: 12 }.
-      return notImplemented('store.reset');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM public.tasks');
+        await client.query('DELETE FROM public.categories');
+
+        await client.query(
+          `INSERT INTO public.categories (id, name) VALUES
+           (1, 'Учёба'),
+           (2, 'Проект'),
+           (3, 'Организация')`,
+        );
+
+        await client.query(
+          `INSERT INTO public.tasks (id, title, completed, priority, category_id) VALUES
+           (1, 'Изучить функции', true, 'medium', 1),
+           (4, 'Подготовить модель задач', false, 'high', 2),
+           (7, 'Проверить методы массивов', false, 'low', 1),
+           (10, 'Оформить README', true, 'medium', 3),
+           (13, 'Разобрать Promise', false, 'high', 1),
+           (16, 'Проверить учебный API', true, 'high', 2),
+           (19, 'Описать контракт запросов', false, 'medium', 3),
+           (22, 'Подготовить демонстрацию', false, 'low', 2),
+           (25, 'Исправить обработку ошибок', true, 'high', 2),
+           (28, 'Добавить фильтры API', false, 'medium', 2),
+           (31, 'Сверить отчёт', true, 'low', 3),
+           (34, 'Провести рефакторинг клиента', false, 'high', 2)`,
+        );
+
+        await client.query(
+          `SELECT setval(pg_get_serial_sequence('public.categories', 'id'), (SELECT max(id) FROM public.categories), true)`,
+        );
+        await client.query(
+          `SELECT setval(pg_get_serial_sequence('public.tasks', 'id'), (SELECT max(id) FROM public.tasks), true)`,
+        );
+
+        await client.query('COMMIT');
+        return { reset: true, total: 12 };
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
   };
 }

@@ -34,25 +34,67 @@ function assertValidCategory(category) {
   }
 }
 
-export function createTaskApi(client) {
-  if (!client || typeof client.requestJson !== "function") {
-    throw new Error("Требуется клиент с методом requestJson.");
+function normalizeTaskFilters(filters) {
+  if (filters === undefined) {
+    return {};
+  }
+  if (filters === null || typeof filters !== "object" || Array.isArray(filters)) {
+    throw new TypeError("Фильтры должны быть объектом.");
+  }
+  if (typeof filters !== "object" || Array.isArray(filters)) {
+    throw new TypeError("Фильтры должны быть объектом.");
   }
 
-  async function getTasks(filters = {}, options = {}) {
-    const query = {};
-    if (filters && typeof filters === "object") {
-      for (const [key, value] of Object.entries(filters)) {
-        if (!ALLOWED_FILTERS.has(key)) {
-          throw new Error(`Неизвестный фильтр: ${key}`);
-        }
-        if (value !== undefined && value !== null && value !== "") {
-          query[key] = value;
-        }
-      }
+  const query = {};
+  for (const [key, value] of Object.entries(filters)) {
+    if (!ALLOWED_FILTERS.has(key)) {
+      throw new TypeError(`Неизвестный фильтр: ${key}`);
+    }
+    if (value === undefined || value === null) {
+      continue;
     }
 
-    const payload = await client.requestJson("/tasks", { ...options, query });
+    if (key === "completed") {
+      if (typeof value !== "boolean") {
+        throw new TypeError("Фильтр completed должен быть boolean.");
+      }
+      query.completed = value;
+    } else if (key === "priority") {
+      if (!ALLOWED_PRIORITIES.has(value)) {
+        throw new TypeError("Фильтр priority должен быть low, medium или high.");
+      }
+      query.priority = value;
+    } else if (key === "categoryId") {
+      if (!Number.isSafeInteger(value) || value <= 0) {
+        throw new TypeError("Фильтр categoryId должен быть положительным целым числом.");
+      }
+      query.categoryId = value;
+    } else if (key === "q") {
+      if (typeof value !== "string") {
+        throw new TypeError("Фильтр q должен быть строкой.");
+      }
+      const trimmed = value.trim();
+      if (trimmed.length > 100) {
+        throw new TypeError("Фильтр q не должен быть длиннее 100 символов.");
+      }
+      if (trimmed.length > 0) {
+        query.q = trimmed;
+      }
+    }
+  }
+  return query;
+}
+
+export function createTaskApi(client) {
+  if (!client || typeof client.requestJson !== "function") {
+    throw new TypeError("Требуется клиент с методом requestJson.");
+  }
+
+  async function getTasks(filters = {}, options) {
+    const query = normalizeTaskFilters(filters);
+    const requestOptions = options ? { ...options, query } : { query };
+
+    const payload = await client.requestJson("/tasks", requestOptions);
     if (!payload || !Array.isArray(payload.data) || !payload.meta || typeof payload.meta.total !== "number") {
       throw new ApiError("Некорректный формат коллекции задач.", { kind: "invalid-response" });
     }
@@ -73,9 +115,9 @@ export function createTaskApi(client) {
     return { tasks: payload.data, meta: payload.meta };
   }
 
-  async function getTaskById(id, options = {}) {
+  async function getTaskById(id, options) {
     if (!Number.isSafeInteger(id) || id <= 0) {
-      throw new Error("id должен быть положительным целым числом.");
+      throw new TypeError("id должен быть положительным целым числом.");
     }
     const payload = await client.requestJson(`/tasks/${id}`, options);
     const task = payload?.data;
@@ -83,7 +125,7 @@ export function createTaskApi(client) {
     return task;
   }
 
-  async function getCategories(options = {}) {
+  async function getCategories(options) {
     const payload = await client.requestJson("/categories", options);
     if (!payload || !Array.isArray(payload.data)) {
       throw new ApiError("Некорректный формат списка категорий.", { kind: "invalid-response" });
@@ -99,7 +141,7 @@ export function createTaskApi(client) {
     return payload.data;
   }
 
-  async function loadInitialData(filters = {}, options = {}) {
+  async function loadInitialData(filters = {}, options) {
     const tasksPromise = getTasks(filters, options);
     const categoriesPromise = getCategories(options);
     const [taskResult, categories] = await Promise.all([tasksPromise, categoriesPromise]);
